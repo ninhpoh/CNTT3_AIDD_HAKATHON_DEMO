@@ -1,5 +1,7 @@
 package com.pawcare.controller;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -166,5 +168,43 @@ class StayControllerTest {
     mockMvc.perform(get("/api/stays/2/reschedules"))
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.history[0].daysBefore").value(2));
+  }
+
+  @Test
+  void completeStay_returns200And400_404_409() throws Exception {
+    Stay completed = new Stay();
+    completed.setId(16L);
+    completed.setStatus(StayStatus.COMPLETED);
+    completed.setDiscount(40000);
+    completed.setFinalAmount(420000);
+
+    when(stayService.completeStay(eq(16L), any())).thenReturn(completed);
+    when(stayService.completeStay(eq(13L), any()))
+        .thenThrow(new ApiException(HttpStatus.BAD_REQUEST, "PAW10 requires at least 2 nights"));
+    when(stayService.completeStay(eq(999L), any()))
+        .thenThrow(new ApiException(HttpStatus.NOT_FOUND, "Stay not found"));
+    when(stayService.completeStay(eq(1L), any()))
+        .thenThrow(new ApiException(HttpStatus.CONFLICT, "Cannot complete a stay before check-in date"));
+
+    mockMvc.perform(post("/api/stays/16/complete")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"loyaltyCode\":\"PAW10\"}"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$.stay.status").value("COMPLETED"))
+        .andExpect(jsonPath("$.stay.finalAmount").value(420000));
+
+    mockMvc.perform(post("/api/stays/13/complete")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"loyaltyCode\":\"PAW10\"}"))
+        .andExpect(status().isBadRequest())
+        .andExpect(jsonPath("$.error").exists());
+
+    mockMvc.perform(post("/api/stays/999/complete"))
+        .andExpect(status().isNotFound())
+        .andExpect(jsonPath("$.error").exists());
+
+    mockMvc.perform(post("/api/stays/1/complete"))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").exists());
   }
 }

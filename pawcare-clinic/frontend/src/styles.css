@@ -41,6 +41,7 @@ button {
 button.secondary { background: #475569; margin-right: 4px; }
 .action-group { display: flex; flex-wrap: wrap; gap: 4px; }
 .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.report-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; font-size: 14px; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 10px; border-bottom: 1px solid #e2e8f0; text-align: left; }
 th { background: #f1f5f9; }
