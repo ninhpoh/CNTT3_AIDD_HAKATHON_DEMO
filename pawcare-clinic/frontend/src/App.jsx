@@ -1,5 +1,21 @@
 import { useEffect, useState } from "react";
-import { createStay, fetchHealth, fetchStays } from "./api/staysApi";
+import { cancelStay, createStay, fetchHealth, fetchStays } from "./api/staysApi";
+
+const ERROR_MESSAGES_VI = {
+  "Stay not found": "Không tìm thấy đơn lưu trú.",
+  "Only BOOKED stays can be cancelled": "Chỉ có thể huỷ đơn đang ở trạng thái BOOKED.",
+  "status must be BOOKED, CANCELLED, or COMPLETED":
+    "Trạng thái lọc không hợp lệ (chỉ chấp nhận BOOKED, CANCELLED, COMPLETED).",
+  "petName and ownerName are required": "Vui lòng nhập đầy đủ tên thú cưng và tên chủ nuôi.",
+  "kennelType must be SMALL or LARGE": "Loại chuồng phải là SMALL hoặc LARGE.",
+  "Cannot book a date in the past": "Không thể đặt ngày nhận chuồng trong quá khứ.",
+  "nights must be between 1 and 30": "Số đêm lưu trú phải từ 1 đến 30.",
+  "No available kennels for this date": "Không còn chuồng trống cho ngày này.",
+};
+
+function toVietnameseError(message) {
+  return ERROR_MESSAGES_VI[message] || `Có lỗi xảy ra: ${message}`;
+}
 
 const INITIAL_FORM = {
   petName: "",
@@ -14,18 +30,19 @@ export default function App() {
   const [stays, setStays] = useState([]);
   const [form, setForm] = useState(INITIAL_FORM);
   const [statusFilter, setStatusFilter] = useState("");
+  const [nameQuery, setNameQuery] = useState("");
   const [banner, setBanner] = useState(null);
 
-  async function refreshList(nextStatus = statusFilter) {
+  async function refreshList(nextStatus = statusFilter, nextQuery = nameQuery) {
     try {
       const [healthData, staysData] = await Promise.all([
         fetchHealth(),
-        fetchStays({ status: nextStatus }),
+        fetchStays({ status: nextStatus, q: nextQuery }),
       ]);
       setToday(healthData.today);
       setStays(staysData.stays);
     } catch (err) {
-      setBanner({ type: "err", text: err.message });
+      setBanner({ type: "err", text: toVietnameseError(err.message) });
     }
   }
 
@@ -41,7 +58,20 @@ export default function App() {
       setForm(INITIAL_FORM);
       await refreshList();
     } catch (err) {
-      setBanner({ type: "err", text: err.message });
+      setBanner({ type: "err", text: toVietnameseError(err.message) });
+    }
+  }
+
+  async function handleCancel(stayId) {
+    try {
+      const data = await cancelStay(stayId);
+      setBanner({
+        type: "ok",
+        text: `Đã huỷ đơn #${data.stay.id} (${data.stay.petName})`,
+      });
+      await refreshList();
+    } catch (err) {
+      setBanner({ type: "err", text: toVietnameseError(err.message) });
     }
   }
 
@@ -95,13 +125,18 @@ export default function App() {
       <div className="card">
         <h3>Danh sách đơn lưu trú</h3>
         <div className="filter-row">
+          <input
+            placeholder="Tìm theo tên thú cưng..."
+            value={nameQuery}
+            onChange={(e) => setNameQuery(e.target.value)}
+          />
           <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
             <option value="">Tất cả trạng thái</option>
             <option value="BOOKED">BOOKED</option>
             <option value="CANCELLED">CANCELLED</option>
             <option value="COMPLETED">COMPLETED</option>
           </select>
-          <button type="button" onClick={() => refreshList(statusFilter)}>
+          <button type="button" onClick={() => refreshList(statusFilter, nameQuery)}>
             Lọc
           </button>
         </div>
@@ -119,6 +154,7 @@ export default function App() {
               <th>Phí đổi</th>
               <th>Số lần đổi</th>
               <th>Trạng thái</th>
+              <th>Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -134,6 +170,19 @@ export default function App() {
                 <td>{(stay.totalFee || 0).toLocaleString("vi-VN")}</td>
                 <td>{stay.rescheduleCount || 0}</td>
                 <td>{stay.status}</td>
+                <td>
+                  {stay.status === "BOOKED" ? (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={() => handleCancel(stay.id)}
+                    >
+                      Huỷ
+                    </button>
+                  ) : (
+                    "—"
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
